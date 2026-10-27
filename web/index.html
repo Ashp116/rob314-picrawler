@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiCrawler Telemetry</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f1f0ec;
+  --surface-1: #fcfcfb;
+  --surface-2: #f4f3ef;
+  --border: #e1e0d9;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #7a7974;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --accent: #2a78d6;
+  --leg-1: #2a78d6;
+  --leg-2: #eb6834;
+  --leg-3: #1baf7a;
+  --leg-4: #eda100;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --cam-bg: #121211;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111110;
+    --surface-1: #1a1a19;
+    --surface-2: #222220;
+    --border: #2c2c2a;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8c8b84;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --accent: #3987e5;
+    --leg-1: #3987e5;
+    --leg-2: #d95926;
+    --leg-3: #199e70;
+    --leg-4: #c98500;
+    --cam-bg: #0b0b0a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111110;
+  --surface-1: #1a1a19;
+  --surface-2: #222220;
+  --border: #2c2c2a;
+  --text-primary: #f0efec;
+  --text-secondary: #c3c2b7;
+  --text-muted: #8c8b84;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --accent: #3987e5;
+  --leg-1: #3987e5;
+  --leg-2: #d95926;
+  --leg-3: #199e70;
+  --leg-4: #c98500;
+  --cam-bg: #0b0b0a;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text-primary);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.num { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+
+header {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--surface-1);
+}
+header h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .01em; }
+header .spacer { flex: 1; }
+.link { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex: none; }
+.dot.good { background: var(--good); }
+.dot.critical { background: var(--critical); }
+button {
+  font: inherit; font-size: 13px; color: var(--text-secondary); background: transparent;
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; cursor: pointer;
+}
+button:hover { color: var(--text-primary); border-color: var(--axis); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, auto);
+  grid-auto-flow: dense;
+  gap: 12px;
+  padding: 16px 20px 32px;
+  max-width: 1600px; margin: 0 auto;
+}
+.tile {
+  grid-column: span var(--span, 4);
+  grid-row: span var(--rows, 1);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex; flex-direction: column;
+  min-width: 0;
+}
+.tile.dragging { opacity: .4; }
+.tile.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.tile-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 14px 0;
+  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-secondary);
+  cursor: grab; user-select: none;
+}
+.tile-head .grip { color: var(--text-muted); font-size: 14px; letter-spacing: -2px; }
+.tile-head .aside { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-muted); }
+.tile-body { padding: 10px 14px 14px; flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+
+@media (max-width: 1100px) { .tile { grid-column: span min(var(--span, 4) * 2, 12); } .tile[data-id="camera"] { grid-column: span 12; } }
+@media (max-width: 700px) {
+  .grid { padding: 12px 16px 24px; gap: 10px; }
+  header { padding: 12px 16px; }
+  .tile { grid-column: span 12; grid-row: span 1; }
+}
+
+/* key/value rows */
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; margin: 0; }
+.kv dt { color: var(--text-secondary); font-size: 13px; }
+.kv dd { margin: 0; text-align: right; font-size: 14px; }
+.hero { font-size: 34px; font-weight: 600; line-height: 1; }
+.hero small { font-size: 15px; font-weight: 500; color: var(--text-secondary); margin-left: 4px; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 500; color: var(--text-secondary);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px 2px 6px;
+}
+.badge svg { width: 12px; height: 12px; }
+
+/* camera */
+.cam {
+  position: relative; flex: 1; min-height: 240px; aspect-ratio: 16 / 9;
+  background: var(--cam-bg); border-radius: 6px; overflow: hidden;
+  color: #c3c2b7;
+}
+/* The WebRTC player; overlays sit on top, so it takes no clicks (use "Open player" for controls). */
+.cam iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.tile-head a { color: var(--accent); text-decoration: none; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.tile-head a:hover { text-decoration: underline; }
+.cam .nosignal {
+  position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px;
+  background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px);
+}
+.cam .nosignal b { font-size: 13px; letter-spacing: .2em; font-weight: 600; color: #8c8b84; }
+.cam .nosignal span { font-size: 12px; color: #6b6a65; }
+.cam .reticle { position: absolute; inset: 0; pointer-events: none; }
+.cam .overlay {
+  position: absolute; left: 12px; right: 12px; display: flex; justify-content: space-between;
+  font-size: 12px; text-shadow: 0 1px 2px #000; pointer-events: none;
+}
+.cam .overlay.top { top: 10px; }
+.cam .overlay.bottom { bottom: 10px; }
+.rec { display: inline-flex; align-items: center; gap: 6px; }
+.rec i { width: 8px; height: 8px; border-radius: 50%; background: #6b6a65; }
+.rec.live i { background: var(--critical); }
+
+/* meter */
+.meter { height: 8px; border-radius: 4px; background: var(--surface-2); position: relative; overflow: hidden; }
+.meter > div { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--good); transition: width .3s; }
+
+/* servo grid */
+.servos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
+@media (max-width: 700px) { .servos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.svc { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.svc:first-child { border-top: 0; padding-top: 0; }
+.svc b { font-weight: 600; font-size: 13px; }
+.svc .sub { grid-column: 1 / -1; font-size: 12px; }
+/* drive controls */
+.ctl { align-items: stretch; }
+.joy {
+  position: relative; align-self: center; width: min(100%, 240px); aspect-ratio: 1;
+  border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border);
+  touch-action: none; user-select: none; cursor: grab;
+}
+.joy:active { cursor: grabbing; }
+.joy-ring { position: absolute; inset: 30%; border-radius: 50%; border: 1px dashed var(--axis); pointer-events: none; }
+.joy-knob {
+  position: absolute; left: 50%; top: 50%; width: 30%; aspect-ratio: 1; margin: -15% 0 0 -15%;
+  border-radius: 50%; background: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  pointer-events: none; transition: transform .12s ease-out;
+}
+.joy.held .joy-knob { transition: none; }
+.joy-dir { position: absolute; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--text-muted); pointer-events: none; text-transform: uppercase; }
+.joy-dir.on { color: var(--accent); }
+.ctl-speed { display: grid; grid-template-columns: auto 1fr 32px; align-items: center; gap: 10px; font-size: 13px; color: var(--text-secondary); }
+.ctl-speed input { width: 100%; accent-color: var(--accent); }
+.ctl-speed output { text-align: right; color: var(--text-primary); }
+.ctl-btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.ctl-btns button { padding: 6px 4px; color: var(--text-primary); }
+.ctl-btns button.on { border-color: var(--accent); color: var(--accent); }
+.ctl-stop {
+  width: 100%; padding: 10px; font-weight: 700; letter-spacing: .08em; font-size: 14px;
+  color: #fff; background: var(--critical); border-color: var(--critical);
+}
+.ctl-stop:hover { color: #fff; filter: brightness(1.1); border-color: var(--critical); }
+.ctl-stop .sub { color: rgba(255,255,255,.8); font-weight: 500; letter-spacing: 0; margin-left: 6px; font-size: 11px; }
+.ctl.off .joy, .ctl.off .ctl-btns, .ctl.off .ctl-speed, .ctl.off .ctl-stop { opacity: .4; pointer-events: none; }
+.servo-leg h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.servo { display: grid; grid-template-columns: 44px 1fr 52px; align-items: center; gap: 8px; font-size: 12px; padding: 3px 0; }
+.servo .name { color: var(--text-secondary); }
+.servo .val { text-align: right; font-size: 13px; }
+.servo .val.limit { color: var(--critical); font-weight: 600; }
+.track { position: relative; height: 6px; background: var(--surface-2); border-radius: 3px; }
+.track::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--axis); }
+.track .fill { position: absolute; top: 0; bottom: 0; background: var(--text-secondary); border-radius: 3px; transition: left .08s, width .08s; }
+.track .fill.limit { background: var(--critical); }
+
+/* charts */
+.chart { position: relative; flex: 1; min-height: 180px; }
+.chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.chart text { font-size: 11px; fill: var(--text-muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tooltip {
+  position: absolute; pointer-events: none; z-index: 2;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 8px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.18);
+  white-space: nowrap; display: none;
+}
+.tooltip .row { display: flex; align-items: center; gap: 6px; }
+.tooltip .row b { margin-left: auto; padding-left: 10px; font-weight: 500; }
+
+.body-view { flex: 1; min-height: 220px; position: relative; }
+.body-view svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.body-view svg { overflow: visible; }
+.body-view text { font-size: 9px; fill: var(--text-muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>PiCrawler Telemetry</h1>
+  <span class="link" id="link"><span class="dot"></span><span>Connecting…</span></span>
+  <span class="spacer"></span>
+  <button id="reset-layout" title="Restore the default tile order">Reset layout</button>
+</header>
+
+<main class="grid" id="grid">
+
+  <section class="tile" data-id="camera" style="--span: 8; --rows: 2">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Camera<span class="aside num" id="cam-res">no stream</span><a id="cam-open" target="_blank" rel="noopener" hidden>Open player ↗</a></div>
+    <div class="tile-body">
+      <div class="cam" id="cam">
+        <iframe id="cam-player" title="Live camera (WebRTC)" allow="autoplay; fullscreen" hidden></iframe>
+        <div class="nosignal" id="cam-nosignal"><b>NO SIGNAL</b><span id="cam-why">Camera service not running</span></div>
+        <svg class="reticle" viewBox="0 0 160 90" preserveAspectRatio="none" aria-hidden="true">
+          <g stroke="rgba(255,255,255,.35)" stroke-width=".3" fill="none" vector-effect="non-scaling-stroke">
+            <path d="M6 12V6h8M154 12V6h-8M6 78v6h8M154 78v6h-8"/>
+            <path d="M76 45h-5M84 45h5M80 41v-5M80 49v5"/>
+          </g>
+        </svg>
+        <div class="overlay top"><span class="rec" id="cam-rec"><i></i><span>OFFLINE</span></span><span class="num" id="cam-clock">--:--:--</span></div>
+        <div class="overlay bottom"><span id="cam-action">idle</span><span class="num" id="cam-mode">—</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tile" data-id="controls" style="--span: 4; --rows: 2">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Drive<span class="aside" id="ctl-state">—</span></div>
+    <div class="tile-body ctl" id="ctl">
+      <div class="joy" id="joy" role="application" aria-label="Joystick: drag up to walk forward, down for backward, left or right to turn">
+        <span class="joy-dir" data-dir="forward" style="top:8px;left:50%;transform:translateX(-50%)">Forward</span>
+        <span class="joy-dir" data-dir="backward" style="bottom:8px;left:50%;transform:translateX(-50%)">Back</span>
+        <span class="joy-dir" data-dir="turn left" style="left:10px;top:50%;transform:translateY(-50%)">Turn ↺</span>
+        <span class="joy-dir" data-dir="turn right" style="right:10px;top:50%;transform:translateY(-50%)">Turn ↻</span>
+        <div class="joy-ring"></div>
+        <div class="joy-knob" id="joy-knob"></div>
+      </div>
+      <label class="ctl-speed">Speed <input type="range" id="ctl-speed" min="20" max="100" step="5" value="100"><output class="num" id="ctl-speed-out">100</output></label>
+      <div class="ctl-btns">
+        <button data-action="turn left angle" data-walk>↺ 30°</button>
+        <button data-action="turn right angle" data-walk>↻ 30°</button>
+        <button data-action="stand">Stand</button>
+        <button data-action="sit">Sit</button>
+        <button data-action="wave">Wave</button>
+        <button data-action="push up">Push-up</button>
+        <button data-action="dance">Dance</button>
+        <button data-action="look up">Look ↑</button>
+        <button data-action="look left">Look ←</button>
+        <button data-action="look right">Look →</button>
+        <button data-action="look down">Look ↓</button>
+      </div>
+      <button class="ctl-stop" id="ctl-stop">STOP <span class="sub">Space</span></button>
+      <p class="sub" style="margin:0" id="ctl-hint">Drag the stick, or hold W A S D / arrow keys. The robot keeps walking only while you hold it.</p>
+    </div>
+  </section>
+
+  <section class="tile" data-id="legs" style="--span: 4; --rows: 2">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Leg positions<span class="aside">top view</span></div>
+    <div class="tile-body">
+      <div class="body-view" id="body-view"></div>
+      <div class="legend" id="legs-legend"></div>
+    </div>
+  </section>
+
+  <section class="tile" data-id="height" style="--span: 8">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Foot height (z, mm)<span class="aside">last 20 s</span></div>
+    <div class="tile-body">
+      <div class="legend" id="height-legend"></div>
+      <div class="chart" id="height-chart"><div class="tooltip" id="height-tip"></div></div>
+    </div>
+  </section>
+
+  <section class="tile" data-id="servos" style="--span: 8">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Servo targets<span class="aside">degrees, before offset</span></div>
+    <div class="tile-body"><div class="servos" id="servos"></div></div>
+  </section>
+
+  <section class="tile" data-id="status" style="--span: 4">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Status</div>
+    <div class="tile-body">
+      <div><div class="hero" id="st-action">Idle</div><div class="sub" id="st-cycle">No action running</div></div>
+      <dl class="kv">
+        <dt>Mode</dt><dd id="st-mode">—</dd>
+        <dt>Speed</dt><dd class="num" id="st-speed">—</dd>
+        <dt>Uptime</dt><dd class="num" id="st-uptime">—</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="tile" data-id="power" style="--span: 4">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Battery<span class="aside">2S Li-ion</span></div>
+    <div class="tile-body">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px">
+        <div class="hero num" id="bat-v">—<small>V</small></div>
+        <span class="badge" id="bat-badge">—</span>
+      </div>
+      <div class="meter" role="meter" aria-label="Battery level" id="bat-meter"><div style="width:0"></div></div>
+      <div class="chart" style="min-height:60px" id="bat-chart"></div>
+    </div>
+  </section>
+
+  <section class="tile" data-id="services" style="--span: 4">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Services<span class="aside num" id="svc-boot">—</span></div>
+    <div class="tile-body" id="svc-list"><p class="sub" style="margin:0">—</p></div>
+  </section>
+
+  <section class="tile" data-id="gait" style="--span: 6">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Gait</div>
+    <div class="tile-body">
+      <dl class="kv">
+        <dt>Gait phase</dt><dd id="g-support">—</dd>
+        <dt>Feet down</dt><dd class="num" id="g-down">—</dd>
+        <dt>Body height</dt><dd class="num" id="g-height">—</dd>
+        <dt>Frame rate</dt><dd class="num" id="g-fps">—</dd>
+        <dt>Frames sent</dt><dd class="num" id="g-frames">—</dd>
+        <dt>Clamped frames</dt><dd class="num" id="g-limited">—</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="tile" data-id="system" style="--span: 6">
+    <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Raspberry Pi</div>
+    <div class="tile-body">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px">
+        <div class="hero num" id="sys-temp">—<small>°C</small></div>
+        <span class="badge" id="sys-badge">—</span>
+      </div>
+      <dl class="kv">
+        <dt>Load (1 / 5 / 15 min)</dt><dd class="num" id="sys-load">—</dd>
+        <dt>Memory used</dt><dd class="num" id="sys-mem">—</dd>
+      </dl>
+    </div>
+  </section>
+
+</main>
+
+<script>
+"use strict";
+
+// MediaMTX's WebRTC player for the camera service's stream, on the same host as this page.
+const CAMERA_PLAYER = `${location.protocol}//${location.hostname}:8889/cam/`;
+
+const POLL_MS = 100;
+const HISTORY_S = 20;
+const LEGS = [
+  { name: "Leg 1", pos: "front right", sx: 1, sy: -1 },
+  { name: "Leg 2", pos: "front left", sx: -1, sy: -1 },
+  { name: "Leg 3", pos: "rear left", sx: -1, sy: 1 },
+  { name: "Leg 4", pos: "rear right", sx: 1, sy: 1 },
+];
+// Order of each leg's three servos in the target list, with their clamp limits.
+const JOINTS = [
+  { name: "Knee", min: -90, max: 90 },
+  { name: "Lift", min: -10, max: 90 },
+  { name: "Hip", min: -60, max: 60 },
+];
+// The gait alternates which leg pair supports the body each cycle.
+const SUPPORT_PAIRS = ["Phase A", "Phase B"];
+const BODY_SIDE = 77;
+const BATTERY = { min: 6.0, max: 8.4, warn: 7.2, low: 6.8 };
+
+const $ = (id) => document.getElementById(id);
+const legColor = (i) => `var(--leg-${i + 1})`;
+const fmt = (v, d = 1) => (v == null || Number.isNaN(v) ? "—" : v.toFixed(d));
+const svgNS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(svgNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+
+const ICONS = {
+  good: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="6" fill="var(--good)"/><path d="M3.4 6.2l1.7 1.7 3.5-3.6" stroke="#fff" stroke-width="1.5" fill="none"/></svg>',
+  warning: '<svg viewBox="0 0 12 12"><path d="M6 .8l5.6 10H.4z" fill="var(--warning)"/><path d="M6 4.3v3M6 8.6v.1" stroke="#0b0b0b" stroke-width="1.4"/></svg>',
+  critical: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="6" fill="var(--critical)"/><path d="M4 4l4 4M8 4l-4 4" stroke="#fff" stroke-width="1.5"/></svg>',
+  none: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="none" stroke="var(--text-muted)" stroke-width="1.5"/></svg>',
+};
+const setBadge = (node, status, label) => { node.innerHTML = `${ICONS[status]}<span>${label}</span>`; };
+
+/* ---------- grid layout: drag tiles by their header to reorder ---------- */
+const LAYOUT_KEY = "picrawler.layout";
+const grid = $("grid");
+const defaultOrder = [...grid.children].map((t) => t.dataset.id);
+
+function applyOrder(order) {
+  const tiles = Object.fromEntries([...grid.children].map((t) => [t.dataset.id, t]));
+  for (const id of order) if (tiles[id]) grid.appendChild(tiles[id]);
+  for (const id of defaultOrder) if (!order.includes(id)) grid.appendChild(tiles[id]);
+}
+function saveOrder() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify([...grid.children].map((t) => t.dataset.id))); } catch {}
+}
+try { const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY)); if (Array.isArray(saved)) applyOrder(saved); } catch {}
+
+let dragged = null;
+grid.addEventListener("dragstart", (e) => {
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  dragged = tile;
+  tile.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", tile.dataset.id);
+});
+grid.addEventListener("dragover", (e) => {
+  const tile = e.target.closest(".tile");
+  if (!dragged || !tile || tile === dragged) return;
+  e.preventDefault();
+  grid.querySelectorAll(".drop-target").forEach((t) => t !== tile && t.classList.remove("drop-target"));
+  tile.classList.add("drop-target");
+});
+grid.addEventListener("drop", (e) => {
+  const tile = e.target.closest(".tile");
+  if (!dragged || !tile || tile === dragged) return;
+  e.preventDefault();
+  const tiles = [...grid.children];
+  const before = tiles.indexOf(dragged) > tiles.indexOf(tile);
+  grid.insertBefore(dragged, before ? tile : tile.nextSibling);
+  saveOrder();
+});
+grid.addEventListener("dragend", () => {
+  dragged?.classList.remove("dragging");
+  grid.querySelectorAll(".drop-target").forEach((t) => t.classList.remove("drop-target"));
+  dragged = null;
+});
+$("reset-layout").addEventListener("click", () => {
+  applyOrder(defaultOrder);
+  try { localStorage.removeItem(LAYOUT_KEY); } catch {}
+});
+
+/* ---------- camera ---------- */
+const camPlayer = $("cam-player");
+$("cam-open").href = CAMERA_PLAYER;
+
+// Load the player only while the camera service reports it's streaming.
+function updateCamera(cam) {
+  const live = cam?.state === "streaming";
+  if (live && !camPlayer.getAttribute("src")) {
+    camPlayer.src = `${CAMERA_PLAYER}?controls=false&muted=true&autoplay=true&playsinline=true`;
+  } else if (!live && camPlayer.getAttribute("src")) {
+    camPlayer.removeAttribute("src");
+  }
+  camPlayer.hidden = !live;
+  $("cam-nosignal").hidden = live;
+  $("cam-open").hidden = !live;
+  $("cam-rec").classList.toggle("live", live);
+  $("cam-rec").lastElementChild.textContent = live ? "LIVE" : "OFFLINE";
+  $("cam-why").textContent = !cam ? "Camera service not running"
+    : cam.state === "starting" ? "Camera starting…"
+    : cam.state === "restarting" ? `Camera restarting (restart #${cam.restarts})…`
+    : cam.state === "debug-tcp" ? "Camera is in ffplay debug mode (--debug-tcp), not on MediaMTX"
+    : "";
+  $("cam-res").textContent = live
+    ? `${cam.preset.toUpperCase()} · ${fmt(cam.fps)} fps · ${fmt(cam.speed, 2)}x`
+    : "no stream";
+}
+
+const tickClock = () => { $("cam-clock").textContent = new Date().toLocaleTimeString([], { hour12: false }); };
+tickClock();
+setInterval(tickClock, 1000);
+
+/* ---------- static structure ---------- */
+function buildLegend(node, withValues) {
+  node.innerHTML = LEGS.map((l, i) =>
+    `<span><i class="swatch" style="background:${legColor(i)}"></i>${l.name}` +
+    (withValues ? ` <b class="num" data-leg="${i}" style="font-weight:500;color:var(--text-primary)">—</b>` : "") +
+    `</span>`).join("");
+}
+buildLegend($("legs-legend"), false);
+buildLegend($("height-legend"), true);
+
+const servoNodes = [];
+$("servos").innerHTML = LEGS.map((l, li) => `
+  <div class="servo-leg">
+    <h3><i class="swatch" style="background:${legColor(li)}"></i>${l.name}<span class="sub" style="font-weight:400">${l.pos}</span></h3>
+    ${JOINTS.map((j, ji) => `
+      <div class="servo" data-i="${li * 3 + ji}">
+        <span class="name">${j.name}</span>
+        <span class="track"><span class="fill"></span></span>
+        <span class="val num">—</span>
+      </div>`).join("")}
+  </div>`).join("");
+document.querySelectorAll(".servo").forEach((n) => {
+  servoNodes[+n.dataset.i] = { fill: n.querySelector(".fill"), val: n.querySelector(".val"), row: n };
+});
+
+/* ---------- top-down leg view ---------- */
+const body = (() => {
+  const svg = el("svg", { viewBox: "-145 -150 290 300", role: "img", "aria-label": "Top view of leg tip positions" }, $("body-view"));
+  const h = BODY_SIDE / 2;
+  el("rect", { x: -h, y: -h, width: BODY_SIDE, height: BODY_SIDE, rx: 10, fill: "var(--surface-2)", stroke: "var(--axis)", "stroke-width": 1.5 }, svg);
+  el("path", { d: `M0 ${-h + 10}l-8 12h16z`, fill: "var(--text-muted)" }, svg);
+  const front = el("text", { x: 0, y: -h - 10, "text-anchor": "middle" }, svg);
+  front.textContent = "FRONT";
+  const legs = LEGS.map((l, i) => {
+    const g = el("g", {}, svg);
+    const cx = l.sx * h, cy = l.sy * h;
+    el("circle", { cx, cy, r: 5, fill: "var(--axis)" }, g);
+    const line = el("line", { x1: cx, y1: cy, x2: cx, y2: cy, stroke: legColor(i), "stroke-width": 2, "stroke-linecap": "round" }, g);
+    const tip = el("circle", { cx, cy, r: 8, fill: legColor(i), stroke: "var(--surface-1)", "stroke-width": 2 }, g);
+    const label = el("text", { x: cx, y: cy, "text-anchor": "middle" }, g);
+    label.textContent = String(i + 1);
+    return { line, tip, label, cx, cy, sx: l.sx, sy: l.sy };
+  });
+  return { legs };
+})();
+
+function updateBody(coords, down) {
+  coords.forEach(([x, y], i) => {
+    const L = body.legs[i];
+    // Each leg's (x, y) is mirrored into its own corner: x outward to the side, y outward front/back.
+    const tx = L.cx + L.sx * x, ty = L.cy + L.sy * y;
+    L.line.setAttribute("x2", tx); L.line.setAttribute("y2", ty);
+    L.tip.setAttribute("cx", tx); L.tip.setAttribute("cy", ty);
+    L.tip.setAttribute("fill", down[i] ? legColor(i) : "var(--surface-1)");
+    L.tip.setAttribute("stroke", down[i] ? "var(--surface-1)" : legColor(i));
+    L.tip.setAttribute("stroke-width", down[i] ? 2 : 3);
+    L.label.setAttribute("x", tx + L.sx * 16); L.label.setAttribute("y", ty + 4 + L.sy * 12);
+    L.label.textContent = `${i + 1}${down[i] ? "" : " ↑"}`;
+  });
+}
+
+/* ---------- line charts ---------- */
+function niceTicks(min, max, count) {
+  const span = max - min || 1;
+  const step0 = span / count, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= step0);
+  const ticks = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) ticks.push(+v.toFixed(6));
+  return ticks;
+}
+
+function makeChart(container, { series, yLabel, pad = { l: 40, r: 44, t: 8, b: 20 }, minRange = 10, xAxis = true }) {
+  const svg = el("svg", { role: "img", "aria-label": yLabel }, container);
+  const gGrid = el("g", {}, svg), gLines = el("g", {}, svg), gLabels = el("g", {}, svg), gHover = el("g", {}, svg);
+  const paths = series.map((s) => el("path", { fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, gLines));
+  const ends = series.map((s) => el("text", { "font-weight": 500 }, gLabels));
+  const cross = el("line", { stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, gHover);
+  const dots = series.map((s) => el("circle", { r: 4, fill: s.color, stroke: "var(--surface-1)", "stroke-width": 2, visibility: "hidden" }, gHover));
+  let last = null;
+
+  function draw(data) {
+    last = data;
+    const W = container.clientWidth, H = container.clientHeight;
+    if (!W || !H) return;
+    const now = data.length ? data[data.length - 1].t : 0, t0 = now - HISTORY_S;
+    let lo = Infinity, hi = -Infinity;
+    for (const d of data) for (const v of d.v) if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    if (!Number.isFinite(lo)) { lo = 0; hi = minRange; }
+    if (hi - lo < minRange) { const m = (hi + lo) / 2; lo = m - minRange / 2; hi = m + minRange / 2; }
+    const ticks = niceTicks(lo, hi, 4);
+    lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+    const x = (t) => pad.l + ((t - t0) / HISTORY_S) * (W - pad.l - pad.r);
+    const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
+    Object.assign(draw, { x, y, t0, W, H });
+
+    gGrid.replaceChildren();
+    for (const v of ticks) {
+      el("line", { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 }, gGrid);
+      el("text", { x: pad.l - 6, y: y(v) + 4, "text-anchor": "end" }, gGrid).textContent = v;
+    }
+    if (xAxis) {
+      for (let s = 0; s <= HISTORY_S; s += 5) {
+        el("text", { x: x(t0 + s), y: H - 4, "text-anchor": "middle" }, gGrid).textContent = s === HISTORY_S ? "now" : `−${HISTORY_S - s}s`;
+      }
+    }
+
+    series.forEach((s, i) => {
+      let d = "";
+      let pen = false;
+      for (const p of data) {
+        const v = p.v[i];
+        if (v == null) { pen = false; continue; }
+        d += `${pen ? "L" : "M"}${x(p.t).toFixed(1)},${y(v).toFixed(1)}`;
+        pen = true;
+      }
+      paths[i].setAttribute("d", d);
+      const lastV = [...data].reverse().find((p) => p.v[i] != null)?.v[i];
+      ends[i].setAttribute("visibility", lastV == null ? "hidden" : "visible");
+      if (lastV != null) {
+        ends[i].setAttribute("x", W - pad.r + 6);
+        ends[i].setAttribute("y", y(lastV) + 4);
+        ends[i].textContent = s.short ?? s.name;
+      }
+    });
+    // Nudge end labels apart so they don't overlap.
+    const placed = ends.filter((e) => e.getAttribute("visibility") !== "hidden")
+      .map((e) => ({ e, y: +e.getAttribute("y") })).sort((a, b) => a.y - b.y);
+    for (let k = 1; k < placed.length; k++) if (placed[k].y - placed[k - 1].y < 12) placed[k].y = placed[k - 1].y + 12;
+    // If that pushed the bottom label past the plot, shift the stack back up.
+    const overflow = placed.length ? placed[placed.length - 1].y - (H - pad.b) : 0;
+    if (overflow > 0) placed.forEach((p) => { p.y -= overflow; });
+    placed.forEach((p) => p.e.setAttribute("y", p.y));
+  }
+
+  const tip = container.querySelector(".tooltip");
+  function hover(ev) {
+    if (!last?.length || !draw.x) return;
+    const r = container.getBoundingClientRect();
+    const mx = ev.clientX - r.left;
+    const t = draw.t0 + ((mx - pad.l) / (draw.W - pad.l - pad.r)) * HISTORY_S;
+    let best = last[0];
+    for (const p of last) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+    const px = draw.x(best.t);
+    if (px < pad.l - 1) return leave();
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px);
+    cross.setAttribute("y1", pad.t); cross.setAttribute("y2", draw.H - pad.b);
+    cross.setAttribute("visibility", "visible");
+    series.forEach((s, i) => {
+      const v = best.v[i];
+      dots[i].setAttribute("visibility", v == null ? "hidden" : "visible");
+      if (v != null) { dots[i].setAttribute("cx", px); dots[i].setAttribute("cy", draw.y(v)); }
+    });
+    if (tip) {
+      const ago = (last[last.length - 1].t - best.t).toFixed(1);
+      tip.innerHTML = `<div class="sub">${ago === "0.0" ? "now" : `${ago} s ago`}</div>` + series.map((s, i) =>
+        `<div class="row"><i class="swatch" style="background:${s.color}"></i>${s.name}<b class="num">${fmt(best.v[i])}</b></div>`).join("");
+      tip.style.display = "block";
+      const left = px + 12 + tip.offsetWidth > draw.W ? px - 12 - tip.offsetWidth : px + 12;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${pad.t}px`;
+    }
+  }
+  function leave() {
+    cross.setAttribute("visibility", "hidden");
+    dots.forEach((d) => d.setAttribute("visibility", "hidden"));
+    if (tip) tip.style.display = "none";
+  }
+  container.addEventListener("pointermove", hover);
+  container.addEventListener("pointerleave", leave);
+  new ResizeObserver(() => last && draw(last)).observe(container);
+  return draw;
+}
+
+const drawHeight = makeChart($("height-chart"), {
+  yLabel: "Foot height over time for each leg, in millimetres",
+  series: LEGS.map((l, i) => ({ name: l.name, short: `L${i + 1}`, color: legColor(i) })),
+  minRange: 30,
+});
+const drawBattery = makeChart($("bat-chart"), {
+  yLabel: "Battery voltage over time",
+  series: [{ name: "Battery", short: "", color: "var(--accent)" }],
+  pad: { l: 32, r: 6, t: 4, b: 4 },
+  minRange: 0.4,
+  xAxis: false,
+});
+
+/* ---------- polling ---------- */
+const heightHist = [], batteryHist = [];
+let lastOk = 0;
+const t0 = performance.now();
+
+function trim(hist, now) { while (hist.length && hist[0].t < now - HISTORY_S - 1) hist.shift(); }
+
+function fmtDuration(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+  return h ? `${h}h ${m}m` : m ? `${m}m ${sec}s` : `${sec}s`;
+}
+const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+
+function render(d) {
+  const now = (performance.now() - t0) / 1000;
+
+  // Status
+  $("st-action").textContent = d.action ? title(d.action) : "Idle";
+  $("st-cycle").textContent = d.action ? `Cycle ${d.cycle} of ${d.cycles}` : "No action running";
+  $("st-mode").textContent = d.mode === "dry-run" ? "Dry run (no servos)" : "Hardware";
+  $("st-speed").textContent = d.action ? `${fmt(d.speed, 0)} / 100` : "—";
+  $("st-uptime").textContent = fmtDuration(d.uptime_s);
+  $("cam-action").textContent = d.action ? `${d.action} · ${d.cycle}/${d.cycles}` : "idle";
+  $("cam-mode").textContent = d.mode.toUpperCase();
+  updateCamera(d.camera);
+
+  // Feet: a leg is down if it's within 5 mm of the lowest foot.
+  const zs = d.legs.map((c) => c[2]);
+  const minZ = Math.min(...zs);
+  const down = zs.map((z) => z <= minZ + 5);
+  const downZ = zs.filter((_, i) => down[i]);
+  updateBody(d.legs, down);
+
+  heightHist.push({ t: now, v: zs });
+  trim(heightHist, now);
+  drawHeight(heightHist);
+  document.querySelectorAll("#height-legend [data-leg]").forEach((b) => { b.textContent = fmt(zs[+b.dataset.leg]); });
+
+  // Gait
+  $("g-support").textContent = SUPPORT_PAIRS[d.support] ?? "—";
+  $("g-down").textContent = `${down.filter(Boolean).length} of 4`;
+  $("g-height").textContent = `${fmt(-downZ.reduce((a, b) => a + b, 0) / downZ.length)} mm`;
+  $("g-fps").textContent = `${d.fps} frames/s`;
+  $("g-frames").textContent = d.frames.toLocaleString();
+  $("g-limited").textContent = `${d.limited_frames.toLocaleString()}${d.last_limited ? " (now)" : ""}`;
+
+  // Servos: bar grows from 0 toward the value on a −90…90 track.
+  d.servos.forEach((v, i) => {
+    const n = servoNodes[i], j = JOINTS[i % 3];
+    const atLimit = v <= j.min + 1e-6 || v >= j.max - 1e-6;
+    const a = (Math.min(v, 0) + 90) / 180, b = (Math.max(v, 0) + 90) / 180;
+    n.fill.style.left = `${a * 100}%`;
+    n.fill.style.width = `${(b - a) * 100}%`;
+    n.fill.classList.toggle("limit", atLimit);
+    n.val.textContent = `${fmt(v)}°`;
+    n.val.classList.toggle("limit", atLimit);
+    const off = d.offsets[i];
+    n.row.title = `${LEGS[Math.floor(i / 3)].name} ${j.name}: ${fmt(v, 2)}° (offset ${fmt(off, 1)}°, limit ${j.min}…${j.max})${atLimit ? " — clamped" : ""}`;
+  });
+
+  // Battery
+  const bv = d.battery_v;
+  $("bat-v").innerHTML = `${fmt(bv, 2)}<small>V</small>`;
+  const pct = bv == null ? 0 : Math.max(0, Math.min(1, (bv - BATTERY.min) / (BATTERY.max - BATTERY.min)));
+  const batStatus = bv == null ? "none" : bv < BATTERY.low ? "critical" : bv < BATTERY.warn ? "warning" : "good";
+  setBadge($("bat-badge"), batStatus,
+    bv == null ? (d.mode === "dry-run" ? "Not read in dry run" : "No reading") :
+    batStatus === "critical" ? "Charge now" : batStatus === "warning" ? "Low" : `${Math.round(pct * 100)}%`);
+  const meter = $("bat-meter");
+  meter.firstElementChild.style.width = `${pct * 100}%`;
+  meter.firstElementChild.style.background = `var(--${batStatus === "none" ? "axis" : batStatus})`;
+  meter.setAttribute("aria-valuenow", bv ?? 0);
+  if (bv != null) batteryHist.push({ t: now, v: [bv] });
+  trim(batteryHist, now);
+  drawBattery(batteryHist.length ? batteryHist : [{ t: now, v: [null] }]);
+
+  // System
+  const s = d.system;
+  const temp = s.cpu_temp_c;
+  $("sys-temp").innerHTML = `${fmt(temp)}<small>°C</small>`;
+  const tStatus = temp == null ? "none" : temp >= 80 ? "critical" : temp >= 70 ? "warning" : "good";
+  setBadge($("sys-badge"), tStatus, temp == null ? "No sensor" : tStatus === "critical" ? "Throttling" : tStatus === "warning" ? "Hot" : "Normal");
+  $("sys-load").textContent = s.load ? s.load.map((l) => l.toFixed(2)).join(" / ") : "—";
+  $("sys-mem").textContent = s.mem_used_pct == null ? "—" : `${fmt(s.mem_used_pct, 0)}%`;
+
+  updateServices(d.services);
+  updateControl(d);
+}
+
+const SERVICE_NAMES = { "mediamtx.service": "MediaMTX", "picrawler-camera.service": "Camera service" };
+
+// Running state + whether each unit starts on boot, so a reboot can be checked from here.
+function updateServices(svc) {
+  if (!svc) return;
+  $("svc-boot").textContent = svc.boot_uptime_s == null ? "—" : `booted ${fmtDuration(svc.boot_uptime_s)} ago`;
+  const rows = svc.units.map((u) => {
+    const name = SERVICE_NAMES[u.id] ?? u.id;
+    if (!u.installed) {
+      return `<div class="svc"><b>${name}</b><span class="badge">${ICONS.none}<span>Not installed</span></span>
+        <span class="sub">Run <code>sudo deploy/install.sh</code></span></div>`;
+    }
+    const running = u.active === "active";
+    const failed = u.active === "failed";
+    const state = running ? "good" : failed ? "critical" : u.active === "activating" ? "warning" : "none";
+    const label = running ? "Running" : failed ? "Failed" : title(u.active ?? "unknown");
+    const onBoot = u.enabled === "enabled";
+    const detail = [
+      onBoot ? "Starts on boot" : `Not started on boot (${u.enabled ?? "unknown"})`,
+      running && u.active_for_s != null ? `up ${fmtDuration(u.active_for_s)}` : u.sub,
+    ].filter(Boolean).join(" · ");
+    return `<div class="svc"><b>${name}</b><span class="badge">${ICONS[state]}<span>${label}</span></span>
+      <span class="sub">${onBoot ? "" : "⚠ "}${detail}</span></div>`;
+  });
+  $("svc-list").innerHTML = rows.join("") || '<p class="sub" style="margin:0">systemctl unavailable</p>';
+}
+
+/* ---------- drive controls ---------- */
+const DRIVE_EVERY_MS = 200;   // must be well under the server's 600 ms dead-man timeout
+const DEADZONE = 0.3;
+const ctl = { enabled: true, dir: null, speed: 100, keyDir: null, timer: null, error: null };
+const speedInput = $("ctl-speed");
+
+async function post(path, body) {
+  try {
+    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+    const data = await res.json().catch(() => ({}));
+    ctl.error = res.ok ? null : data.error || res.statusText;
+  } catch {
+    ctl.error = "Not connected";
+  }
+}
+
+const maxSpeed = () => +speedInput.value;
+speedInput.addEventListener("input", () => { $("ctl-speed-out").textContent = speedInput.value; });
+
+// Send the held direction now and every DRIVE_EVERY_MS until released.
+function setDrive(dir, speed) {
+  const changed = dir !== ctl.dir;
+  ctl.dir = dir;
+  ctl.speed = speed;
+  document.querySelectorAll(".joy-dir").forEach((n) => n.classList.toggle("on", n.dataset.dir === dir));
+  if (!dir) {
+    clearInterval(ctl.timer);
+    ctl.timer = null;
+    if (changed) post("/api/drive", {});
+    return;
+  }
+  const send = () => post("/api/drive", { action: ctl.dir, speed: ctl.speed });
+  if (changed) send();
+  if (!ctl.timer) ctl.timer = setInterval(send, DRIVE_EVERY_MS);
+}
+
+function stopAll() {
+  ctl.keyDir = null;
+  setDrive(null);
+  resetKnob();
+  post("/api/stop");
+}
+
+// Joystick: direction from the dominant axis, speed from how far it's pushed.
+const joy = $("joy"), knob = $("joy-knob");
+function resetKnob() { joy.classList.remove("held"); knob.style.transform = ""; }
+function joyMove(ev) {
+  const r = joy.getBoundingClientRect();
+  const radius = r.width / 2;
+  let dx = (ev.clientX - r.left - radius) / radius, dy = (ev.clientY - r.top - radius) / radius;
+  const mag = Math.hypot(dx, dy);
+  if (mag > 1) { dx /= mag; dy /= mag; }
+  knob.style.transform = `translate(${dx * radius * 0.7}px, ${dy * radius * 0.7}px)`;
+  const m = Math.min(mag, 1);
+  if (m < DEADZONE) return setDrive(null);
+  const dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "turn left" : "turn right") : (dy < 0 ? "forward" : "backward");
+  const speed = Math.round(maxSpeed() * (0.5 + 0.5 * (m - DEADZONE) / (1 - DEADZONE)));
+  setDrive(dir, speed);
+}
+joy.addEventListener("pointerdown", (ev) => {
+  if (!ctl.enabled) return;
+  joy.setPointerCapture(ev.pointerId);
+  joy.classList.add("held");
+  joyMove(ev);
+});
+joy.addEventListener("pointermove", (ev) => { if (joy.classList.contains("held")) joyMove(ev); });
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  joy.addEventListener(type, () => { if (joy.classList.contains("held")) { resetKnob(); setDrive(null); } });
+}
+
+// Keyboard: hold to walk at the slider's speed; Space stops.
+const KEYS = {
+  w: "forward", arrowup: "forward", s: "backward", arrowdown: "backward",
+  a: "turn left", arrowleft: "turn left", d: "turn right", arrowright: "turn right",
+};
+document.addEventListener("keydown", (ev) => {
+  if (!ctl.enabled || ev.target.closest("input, textarea, select") || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const key = ev.key.toLowerCase();
+  if (key === " ") { ev.preventDefault(); stopAll(); return; }
+  const dir = KEYS[key];
+  if (!dir) return;
+  ev.preventDefault();
+  if (ev.repeat && ctl.keyDir === dir) return;
+  ctl.keyDir = dir;
+  setDrive(dir, maxSpeed());
+});
+document.addEventListener("keyup", (ev) => {
+  if (KEYS[ev.key.toLowerCase()] === ctl.keyDir) { ctl.keyDir = null; setDrive(null); }
+});
+// Losing focus (tab switch, alt-tab) releases the keys, so the robot stops.
+window.addEventListener("blur", () => { if (ctl.keyDir) { ctl.keyDir = null; setDrive(null); } });
+
+document.querySelectorAll(".ctl-btns button").forEach((b) => b.addEventListener("click", () => {
+  post("/api/action", { action: b.dataset.action, speed: "walk" in b.dataset ? maxSpeed() : 70 });
+}));
+$("ctl-stop").addEventListener("click", stopAll);
+
+function updateControl(d) {
+  const c = d.control ?? { enabled: false };
+  ctl.enabled = !!c.enabled;
+  $("ctl").classList.toggle("off", !ctl.enabled);
+  if (!ctl.enabled) {
+    $("ctl-state").textContent = "view only";
+    $("ctl-hint").textContent = "Remote control is off: the robot program was started with --no-control.";
+    return;
+  }
+  document.querySelectorAll(".ctl-btns button").forEach((b) => b.classList.toggle("on", d.action === b.dataset.action));
+  const queued = c.queued?.length ? ` · next: ${c.queued.join(", ")}` : "";
+  $("ctl-state").textContent = ctl.error ? `⚠ ${ctl.error}`
+    : d.action ? `${title(d.action)}${queued}`
+    : c.drive ? `Starting ${c.drive}…` : `Idle${queued}`;
+}
+
+function setLink(ok) {
+  const link = $("link");
+  link.querySelector(".dot").className = `dot ${ok ? "good" : "critical"}`;
+  link.lastElementChild.textContent = ok ? "Live" : "Disconnected";
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/telemetry", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.statusText);
+    render(await res.json());
+    lastOk = performance.now();
+    setLink(true);
+  } catch {
+    if (performance.now() - lastOk > 1500) setLink(false);
+  }
+  setTimeout(poll, POLL_MS);
+}
+poll();
+</script>
+</body>
+</html>

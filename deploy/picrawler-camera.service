@@ -1,0 +1,23 @@
+[Unit]
+Description=PiCrawler camera (rpicam-vid | ffmpeg -> MediaMTX)
+Wants=mediamtx.service network-online.target
+After=mediamtx.service network-online.target
+
+[Service]
+Type=simple
+# Replaced with the installing user by install.sh; needs the video group for the camera.
+User=@USER@
+SupplementaryGroups=video
+EnvironmentFile=-/etc/default/picrawler-camera
+ExecStart=/usr/local/bin/rob314-picrawler camera
+# Restart on crashes, but not when no camera is detected (exit 3): CSI cameras aren't hot-pluggable.
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=3
+# SIGTERM goes to the service only, which stops rpicam-vid and ffmpeg itself;
+# anything left after the timeout is killed.
+KillMode=mixed
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

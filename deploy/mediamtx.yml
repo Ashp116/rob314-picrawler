@@ -1,0 +1,54 @@
+# MediaMTX config for the PiCrawler camera.
+# Only the keys that differ from MediaMTX's defaults are set; everything else uses the defaults.
+#
+# The camera service (`rob314-picrawler camera`) publishes H.264 to rtsp://127.0.0.1:8554/cam.
+# Browsers watch over WebRTC at http://<pi>:8889/cam.
+
+logLevel: info
+
+authMethod: internal
+authInternalUsers:
+  # Anyone on the network may watch the camera.
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: read
+        path: cam
+  # Only processes on the Pi itself may publish, and use the API.
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: publish
+        path: cam
+      - action: api
+      - action: metrics
+      - action: pprof
+
+# Local-only API; the robot dashboard asks it whether the stream is up.
+api: true
+apiAddress: 127.0.0.1:9997
+
+# RTSP: the encoder publishes here; also lets you debug with ffplay over TCP.
+rtsp: true
+rtspAddress: :8554
+
+# WebRTC: the low-latency browser player.
+webrtc: true
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+# Fallback for networks that block UDP.
+webrtcLocalTCPAddress: :8189
+
+# Unused protocols.
+rtmp: false
+hls: false
+srt: false
+moq: false
+
+paths:
+  cam:
+    source: publisher
+    # If the camera service restarts, let the new encoder take over immediately.
+    overridePublisher: true
