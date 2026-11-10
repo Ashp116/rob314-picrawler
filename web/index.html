@@ -67,6 +67,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0;
   background: var(--bg);
@@ -90,6 +91,12 @@ button {
   border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; cursor: pointer;
 }
 button:hover { color: var(--text-primary); border-color: var(--axis); }
+.view-seg { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.view-seg span { display: inline-flex; }
+.view-seg button { padding: 2px 10px; border-radius: 0; margin-left: -1px; }
+.view-seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.view-seg button:last-child { border-radius: 0 6px 6px 0; }
+.view-seg button[aria-pressed="true"] { position: relative; color: #fff; background: var(--accent); border-color: var(--accent); }
 
 .grid {
   display: grid;
@@ -148,6 +155,14 @@ button:hover { color: var(--text-primary); border-color: var(--axis); }
   position: relative; flex: 1; min-height: 240px; aspect-ratio: 16 / 9;
   background: var(--cam-bg); border-radius: 6px; overflow: hidden;
   color: #c3c2b7;
+  display: grid; place-items: center; container-type: size;
+}
+/* The video picture: the largest rectangle with the stream's aspect ratio that fits the box.
+   The player and every overlay live in here, so readouts sit on the picture, not the bars around it. */
+.cam-frame {
+  position: relative; overflow: hidden;
+  width: min(100cqw, calc(100cqh * var(--cam-ar, 1.7778)));
+  aspect-ratio: var(--cam-ar, 1.7778);
 }
 /* The WebRTC player; overlays sit on top, so it takes no clicks (use "Open player" for controls). */
 .cam iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
@@ -159,16 +174,53 @@ button:hover { color: var(--text-primary); border-color: var(--axis); }
 }
 .cam .nosignal b { font-size: 13px; letter-spacing: .2em; font-weight: 600; color: #8c8b84; }
 .cam .nosignal span { font-size: 12px; color: #6b6a65; }
-.cam .reticle { position: absolute; inset: 0; pointer-events: none; }
+.cam .reticle { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cam .overlay {
   position: absolute; left: 12px; right: 12px; display: flex; justify-content: space-between;
   font-size: 12px; text-shadow: 0 1px 2px #000; pointer-events: none;
 }
-.cam .overlay.top { top: 10px; }
-.cam .overlay.bottom { bottom: 10px; }
+.cam .overlay.top { top: 10px; align-items: flex-start; }
+.cam .overlay.bottom { bottom: 10px; align-items: flex-end; }
+/* Heads-up readouts over the video, each on a translucent backing so they read on any picture. */
+.cam .hud-col { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.cam .hud-col.end { align-items: flex-end; }
+.cam .hud {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  padding: 2px 7px; border-radius: 4px; background: rgba(0, 0, 0, .72);
+  font-size: 11px; color: #e8e7e3; text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cam .hud .dot { width: 7px; height: 7px; }
+.dot.warning { background: var(--warning); }
+.cam .overlay, .cam .pushups { z-index: 1; }
+/* Phones: keep battery and temperature; the rest repeats the tile header or the other tiles. */
+@media (max-width: 700px) { .cam .hud.extra, #hud-stream { display: none; } }
 .rec { display: inline-flex; align-items: center; gap: 6px; }
 .rec i { width: 8px; height: 8px; border-radius: 50%; background: #6b6a65; }
 .rec.live i { background: var(--critical); }
+/* Push-up counter, top centre of the camera (view 3 only). */
+.cam .pushups {
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; white-space: nowrap; pointer-events: none;
+}
+.cam .pushups .pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px;
+  border-radius: 999px; background: rgba(0,0,0,.55); color: #f0efec; font-size: 12px; text-shadow: 0 1px 2px #000;
+}
+.cam .pushups .pill svg { width: 14px; height: 14px; flex: none; }
+.cam .pushups .pill b { font-size: 14px; font-weight: 600; }
+.cam .pushups button {
+  pointer-events: auto; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  color: #e1e0d9; background: rgba(0,0,0,.55); border-color: rgba(255,255,255,.25);
+}
+.cam .pushups button:hover { color: #fff; border-color: rgba(255,255,255,.6); }
+@keyframes pu-bump {
+  0%, 35% { transform: scale(1.08); background: var(--accent); }
+  100% { transform: scale(1); background: rgba(0,0,0,.55); }
+}
+.cam .pushups.bump .pill { animation: pu-bump .7s ease-out; }
+@media (prefers-reduced-motion: reduce) { .cam .pushups.bump .pill { animation: none; } }
+@media (max-width: 700px) { .cam { min-height: 0; } }
+@media (max-width: 700px) { .cam .pushups { top: auto; bottom: 30px; left: 12px; transform: none; } }
 
 /* meter */
 .meter { height: 8px; border-radius: 4px; background: var(--surface-2); position: relative; overflow: hidden; }
@@ -241,12 +293,127 @@ button:hover { color: var(--text-primary); border-color: var(--axis); }
 .body-view svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .body-view svg { overflow: visible; }
 .body-view text { font-size: 9px; fill: var(--text-muted); }
+
+/* ---------- view levels: 1 camera only, 2 camera + key info, 3 everything ---------- */
+body[data-level="1"] .tile:not([data-id="camera"], [data-id="controls"]),
+body[data-level="2"] .tile:is([data-id="legs"], [data-id="height"], [data-id="servos"], [data-id="gait"], [data-id="services"]),
+body:not([data-level="3"]) #cam-pushups { display: none; }
+/* The camera readouts (stream, battery, CPU, gait, system) show in views 2 and 3. */
+body[data-level="1"] .cam .hud { display: none !important; }
+/* ---------- wide screens: camera on the left half, everything else on the right, no page scroll ---------- */
+@media (min-width: 1101px) {
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { flex: none; padding: 8px 16px; }
+  #reset-layout { display: none; }
+  .grid {
+    flex: 1; min-height: 0; width: 100%; max-width: none; margin: 0;
+    padding: 10px 16px 12px; gap: 10px;
+    /* 60 columns: camera takes 1-30, the rest 31-60 */
+    grid-template-columns: repeat(60, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(64px, .9fr) auto auto auto;
+    grid-auto-rows: 0;
+  }
+  .tile { min-height: 0; overflow: hidden; }
+  .tile[data-id="camera"]   { grid-column: 1 / 31;  grid-row: 1 / 7; }
+  .tile[data-id="controls"] { grid-column: 31 / 47; grid-row: 1 / 3; }
+  .tile[data-id="legs"]     { grid-column: 47 / 61; grid-row: 1 / 3; }
+  .tile[data-id="height"]   { grid-column: 31 / 61; grid-row: 3; }
+  .tile[data-id="servos"]   { grid-column: 31 / 61; grid-row: 4; }
+  /* Bottom block: three columns, Gait spanning both rows in the middle. */
+  .tile[data-id="status"]   { grid-column: 31 / 41; grid-row: 5; }
+  .tile[data-id="power"]    { grid-column: 31 / 41; grid-row: 6; }
+  .tile[data-id="gait"]     { grid-column: 41 / 51; grid-row: 5 / 7; }
+  .tile[data-id="system"]   { grid-column: 51 / 61; grid-row: 5; }
+  .tile[data-id="services"] { grid-column: 51 / 61; grid-row: 6; }
+  /* View 1: the camera fills the whole area. */
+  /* View 1: camera plus a narrow drive column; the drive controls stack vertically. */
+  body[data-level="1"] .grid { grid-template-columns: minmax(0, 1fr) clamp(260px, 24vw, 340px); grid-template-rows: minmax(0, 1fr); }
+  body[data-level="1"] .tile[data-id="camera"]   { grid-column: 1; grid-row: 1; }
+  body[data-level="1"] .tile[data-id="controls"] { grid-column: 2; grid-row: 1; }
+  body[data-level="1"] .ctl { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto auto; align-content: center; }
+  body[data-level="1"] .joy { grid-column: 1; grid-row: 1; width: min(100%, calc(100cqh - 230px)); }
+  body[data-level="1"] .ctl-speed { grid-column: 1; grid-row: 2; }
+  body[data-level="1"] .ctl-btns { grid-column: 1; grid-row: 3; align-self: auto; }
+  body[data-level="1"] .ctl-stop { grid-column: 1; grid-row: 4; }
+  /* View 2: camera on the left two thirds; Drive, then Status and Battery side by side, then the Pi. */
+  body[data-level="2"] .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto auto; }
+  body[data-level="2"] .tile[data-id="camera"]   { grid-column: 1 / 5; grid-row: 1 / 4; }
+  body[data-level="2"] .tile[data-id="controls"] { grid-column: 5 / 7; grid-row: 1; }
+  body[data-level="2"] .tile[data-id="status"]   { grid-column: 5 / 6; grid-row: 2; }
+  body[data-level="2"] .tile[data-id="power"]    { grid-column: 6 / 7; grid-row: 2; }
+  body[data-level="2"] .tile[data-id="system"]   { grid-column: 5 / 7; grid-row: 3; }
+  body[data-level="2"] .ctl-btns { align-self: safe center; }
+
+  .tile-head { padding: 7px 12px 0; cursor: default; font-size: 11px; }
+  .tile-head .grip { display: none; }
+  .tile-body { padding: 6px 12px 9px; gap: 6px; overflow: auto; }
+  .hero { font-size: 20px; }
+  .hero small { font-size: 12px; }
+  .badge { font-size: 11px; padding: 1px 7px 1px 5px; }
+  .sub { font-size: 12px; }
+  .kv { gap: 1px 10px; }
+  .kv dt, .kv dd { font-size: 12px; }
+  /* Values never wrap; long labels get cut with an ellipsis instead. */
+  .kv { grid-template-columns: minmax(0, 1fr) auto; }
+  .kv dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kv dd { white-space: nowrap; }
+  /* Status: mode is already on the camera overlay. */
+  .tile[data-id="status"] .kv > :nth-child(-n+2) { display: none; }
+  /* Status: action and cycle on one line. */
+  .tile[data-id="status"] .tile-body > div:first-child { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .tile[data-id="status"] .tile-body > div:first-child > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .cam { min-height: 0; aspect-ratio: auto; }
+  .chart, .body-view { min-height: 0; }
+  #bat-chart { display: none; }
+  .servos { gap: 0 14px; }
+  .servo { padding: 0; font-size: 11px; }
+  .servo .val { font-size: 12px; }
+  .servo-leg h3 { margin-bottom: 1px; font-size: 12px; }
+  .svc { padding: 2px 0; gap: 0 8px; align-items: center; }
+  .svc b { font-size: 12px; }
+  /* One line per service; the boot/uptime detail is in the row's tooltip. */
+  .svc .sub { display: none; }
+  .svc.warn .sub { display: block; font-size: 11px; }
+  .tile-head .aside { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .legend { font-size: 11px; gap: 2px 10px; }
+  /* Foot height: legend moves up into the title bar so the plot gets the room. */
+  .tile[data-id="height"] { position: relative; }
+  #height-legend { position: absolute; top: 6px; left: 175px; right: 80px; flex-wrap: nowrap; overflow: hidden; }
+
+  /* Drive: stick with the speed slider under it on the left, buttons and stop on the right. */
+  .ctl {
+    display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); grid-template-rows: minmax(0, 1fr) auto;
+    align-content: stretch; column-gap: 12px; row-gap: 6px; container-type: size;
+  }
+  .joy { grid-column: 1; grid-row: 1; width: min(100%, calc(100cqh - 30px)); justify-self: center; align-self: center; }
+  .joy-dir { font-size: 10px; }
+  .ctl-speed { grid-column: 1; grid-row: 2; }
+  .ctl-btns { grid-column: 2; grid-row: 1; align-self: safe end; }
+  .ctl-stop { grid-column: 2; grid-row: 2; }
+  .ctl-speed { gap: 6px; font-size: 12px; }
+  .ctl-btns { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .ctl-btns button { padding: 4px 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctl-stop { padding: 7px; font-size: 13px; }
+  #ctl-hint { display: none; }
+}
+/* Short wide windows (small laptops): squeeze the drive buttons into fewer rows. */
+@media (min-width: 1101px) and (max-height: 720px) {
+  .ctl-btns { gap: 3px; }
+  .ctl-btns button { padding: 1px; font-size: 11px; line-height: 1.5; }
+  .ctl-stop { padding: 5px; }
+  .joy-dir { font-size: 9px; }
+}
 </style>
 </head>
-<body>
+<body data-level="3">
 <header>
   <h1>PiCrawler Telemetry</h1>
   <span class="link" id="link"><span class="dot"></span><span>Connecting…</span></span>
+  <span class="view-seg" role="group" aria-label="View level">View<span id="view-seg">
+    <button data-level="1" title="Camera + drive (key 1)">1</button><button data-level="2" title="Camera + key info (key 2)">2</button><button data-level="3" title="Everything (key 3)">3</button>
+  </span></span>
   <span class="spacer"></span>
   <button id="reset-layout" title="Restore the default tile order">Reset layout</button>
 </header>
@@ -257,16 +424,30 @@ button:hover { color: var(--text-primary); border-color: var(--axis); }
     <div class="tile-head" draggable="true"><span class="grip">⋮⋮</span>Camera<span class="aside num" id="cam-res">no stream</span><a id="cam-open" target="_blank" rel="noopener" hidden>Open player ↗</a></div>
     <div class="tile-body">
       <div class="cam" id="cam">
+        <div class="cam-frame" id="cam-frame">
         <iframe id="cam-player" title="Live camera (WebRTC)" allow="autoplay; fullscreen" hidden></iframe>
         <div class="nosignal" id="cam-nosignal"><b>NO SIGNAL</b><span id="cam-why">Camera service not running</span></div>
         <svg class="reticle" viewBox="0 0 160 90" preserveAspectRatio="none" aria-hidden="true">
-          <g stroke="rgba(255,255,255,.35)" stroke-width=".3" fill="none" vector-effect="non-scaling-stroke">
+          <g id="cam-corners" stroke="rgba(255,255,255,.35)" stroke-width=".3" fill="none" vector-effect="non-scaling-stroke">
             <path d="M6 12V6h8M154 12V6h-8M6 78v6h8M154 78v6h-8"/>
+          </g>
+          <g id="cam-cross" stroke="rgba(255,255,255,.35)" stroke-width=".3" fill="none" vector-effect="non-scaling-stroke">
             <path d="M76 45h-5M84 45h5M80 41v-5M80 49v5"/>
           </g>
         </svg>
-        <div class="overlay top"><span class="rec" id="cam-rec"><i></i><span>OFFLINE</span></span><span class="num" id="cam-clock">--:--:--</span></div>
-        <div class="overlay bottom"><span id="cam-action">idle</span><span class="num" id="cam-mode">—</span></div>
+        <div class="overlay top">
+          <div class="hud-col"><span class="rec" id="cam-rec"><i></i><span>OFFLINE</span></span><span class="hud num" id="hud-stream">no stream</span></div>
+          <div class="hud-col end"><span class="num" id="cam-clock">--:--:--</span><span class="hud num" id="hud-power">—</span><span class="hud num" id="hud-temp">—</span></div>
+        </div>
+        <div class="overlay bottom">
+          <div class="hud-col"><span class="hud num extra" id="hud-gait">—</span><span id="cam-action">idle</span></div>
+          <div class="hud-col end"><span class="hud num extra" id="hud-sys">—</span><span class="num" id="cam-mode">—</span></div>
+        </div>
+        <div class="pushups" id="cam-pushups">
+          <span class="pill"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6.5v3M4 4v8M12 4v8M14.5 6.5v3M4 8h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>Push-ups <b class="num" id="pu-count">0</b></span>
+          <button id="pu-reset" title="Set the push-up count back to 0">Reset</button>
+        </div>
+        </div>
       </div>
     </div>
   </section>
@@ -470,9 +651,35 @@ grid.addEventListener("dragend", () => {
   grid.querySelectorAll(".drop-target").forEach((t) => t.classList.remove("drop-target"));
   dragged = null;
 });
+// The split layout places tiles in fixed spots, so dragging only applies to the stacked layout.
+const splitLayout = matchMedia("(min-width: 1101px)");
+const syncDraggable = () => document.querySelectorAll(".tile-head").forEach((h) => { h.draggable = !splitLayout.matches; });
+splitLayout.addEventListener("change", syncDraggable);
+syncDraggable();
+
 $("reset-layout").addEventListener("click", () => {
   applyOrder(defaultOrder);
   try { localStorage.removeItem(LAYOUT_KEY); } catch {}
+});
+
+/* ---------- view level: 1 camera, 2 camera + key info, 3 everything ---------- */
+const LEVEL_KEY = "picrawler.view";
+const levelButtons = document.querySelectorAll("#view-seg button");
+
+function setLevel(level, save = true) {
+  document.body.dataset.level = level;
+  levelButtons.forEach((b) => b.setAttribute("aria-pressed", b.dataset.level === level));
+  if (save) {
+    try { localStorage.setItem(LEVEL_KEY, level); } catch {}
+  }
+}
+let savedLevel = null;
+try { savedLevel = localStorage.getItem(LEVEL_KEY); } catch {}
+setLevel(["1", "2", "3"].includes(savedLevel) ? savedLevel : "3", false);
+levelButtons.forEach((b) => b.addEventListener("click", () => setLevel(b.dataset.level)));
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.closest("input, textarea, select") || ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+  if (["1", "2", "3"].includes(ev.key)) setLevel(ev.key);
 });
 
 /* ---------- camera ---------- */
@@ -489,6 +696,10 @@ function updateCamera(cam) {
   }
   camPlayer.hidden = !live;
   $("cam-nosignal").hidden = live;
+  $("cam-cross").toggleAttribute("hidden", live);
+  // The corner brackets frame the no-signal screen; over live video they'd cut through the readouts.
+  $("cam-corners").toggleAttribute("hidden", live);
+  if (cam?.width && cam?.height) $("cam-frame").style.setProperty("--cam-ar", (cam.width / cam.height).toFixed(4));
   $("cam-open").hidden = !live;
   $("cam-rec").classList.toggle("live", live);
   $("cam-rec").lastElementChild.textContent = live ? "LIVE" : "OFFLINE";
@@ -501,6 +712,20 @@ function updateCamera(cam) {
     ? `${cam.preset.toUpperCase()} · ${fmt(cam.fps)} fps · ${fmt(cam.speed, 2)}x`
     : "no stream";
 }
+
+// Push-ups: the count is kept by the server; pulse the pill when it goes up.
+let lastPushups = null;
+function updatePushups(n) {
+  $("pu-count").textContent = n;
+  if (lastPushups != null && n > lastPushups) {
+    const p = $("cam-pushups");
+    p.classList.remove("bump");
+    void p.offsetWidth;
+    p.classList.add("bump");
+  }
+  lastPushups = n;
+}
+$("pu-reset").addEventListener("click", () => post("/api/pushups/reset"));
 
 const tickClock = () => { $("cam-clock").textContent = new Date().toLocaleTimeString([], { hour12: false }); };
 tickClock();
@@ -717,6 +942,8 @@ function render(d) {
   $("cam-action").textContent = d.action ? `${d.action} · ${d.cycle}/${d.cycles}` : "idle";
   $("cam-mode").textContent = d.mode.toUpperCase();
   updateCamera(d.camera);
+  updatePushups(d.pushups ?? 0);
+  updateHud(d);
 
   // Feet: a leg is down if it's within 5 mm of the lowest foot.
   const zs = d.legs.map((c) => c[2]);
@@ -802,7 +1029,7 @@ function updateServices(svc) {
       onBoot ? "Starts on boot" : `Not started on boot (${u.enabled ?? "unknown"})`,
       running && u.active_for_s != null ? `up ${fmtDuration(u.active_for_s)}` : u.sub,
     ].filter(Boolean).join(" · ");
-    return `<div class="svc"><b>${name}</b><span class="badge">${ICONS[state]}<span>${label}</span></span>
+    return `<div class="svc${onBoot ? "" : " warn"}" title="${detail}"><b>${name}</b><span class="badge">${ICONS[state]}<span>${label}</span></span>
       <span class="sub">${onBoot ? "" : "⚠ "}${detail}</span></div>`;
   });
   $("svc-list").innerHTML = rows.join("") || '<p class="sub" style="margin:0">systemctl unavailable</p>';
@@ -919,6 +1146,46 @@ function updateControl(d) {
   $("ctl-state").textContent = ctl.error ? `⚠ ${ctl.error}`
     : d.action ? `${title(d.action)}${queued}`
     : c.drive ? `Starting ${c.drive}…` : `Idle${queued}`;
+}
+
+// Readouts drawn over the camera picture.
+function updateHud(d) {
+  const dot = (status) => `<i class="dot ${status === "none" ? "" : status}"></i>`;
+  const cam = d.camera;
+  const behind = cam?.behind_s > 0.5 ? ` · ${fmt(cam.behind_s)} s behind` : "";
+  $("hud-stream").innerHTML = cam?.state === "streaming"
+    ? `${dot(behind ? "warning" : "good")}${cam.preset.toUpperCase()} · ${fmt(cam.fps)} fps · ${fmt(cam.speed, 2)}x${behind}`
+    : `${dot("none")}${cam ? title(cam.state) : "no stream"}`;
+
+  const bv = d.battery_v;
+  const bStatus = bv == null ? "none" : bv < BATTERY.low ? "critical" : bv < BATTERY.warn ? "warning" : "good";
+  const pct = bv == null ? null : Math.round(Math.max(0, Math.min(1, (bv - BATTERY.min) / (BATTERY.max - BATTERY.min))) * 100);
+  $("hud-power").innerHTML = `${dot(bStatus)}Battery ${bv == null ? "—" : `${fmt(bv, 2)} V · ${pct}%`}`
+    + (bStatus === "critical" ? " · charge now" : bStatus === "warning" ? " · low" : "");
+
+  const temp = d.system?.cpu_temp_c;
+  const tStatus = temp == null ? "none" : temp >= 80 ? "critical" : temp >= 70 ? "warning" : "good";
+  $("hud-temp").innerHTML = `${dot(tStatus)}CPU ${temp == null ? "—" : `${fmt(temp)} °C`}`
+    + (tStatus === "critical" ? " · throttling" : tStatus === "warning" ? " · hot" : "");
+
+  const zs = d.legs.map((c) => c[2]);
+  const minZ = Math.min(...zs);
+  const downZ = zs.filter((z) => z <= minZ + 5);
+  const height = -downZ.reduce((a, b) => a + b, 0) / downZ.length;
+  $("hud-gait").textContent = [
+    d.action ? `speed ${fmt(d.speed, 0)}` : null,
+    `phase ${SUPPORT_PAIRS[d.support]?.replace("Phase ", "") ?? "—"}`,
+    `${downZ.length}/4 feet down`,
+    `height ${fmt(height, 0)} mm`,
+    `${d.fps} frames/s`,
+  ].filter(Boolean).join(" · ");
+
+  const load = d.system?.load?.[0];
+  $("hud-sys").textContent = [
+    load == null ? null : `load ${load.toFixed(2)}`,
+    d.system?.mem_used_pct == null ? null : `mem ${fmt(d.system.mem_used_pct, 0)}%`,
+    `up ${fmtDuration(d.uptime_s)}`,
+  ].filter(Boolean).join(" · ");
 }
 
 function setLink(ok) {

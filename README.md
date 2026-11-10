@@ -21,6 +21,10 @@ next to the camera:
 - **Buttons:** 30° turns, stand, sit, wave, push-up, dance and the look poses. Each runs once
   after the current move finishes (up to 3 queued).
 - **STOP** (or Space) clears everything and stops the robot mid-step.
+- **View** (header, or keys 1 / 2 / 3): 1 shows the camera with Drive, 2 adds Status,
+  Battery, Raspberry Pi and readouts on the camera (stream, battery, CPU, gait), 3 everything
+  plus a push-up counter on the camera that counts the
+  robot's push-up reps (kept by the server, so it survives reloads; Reset sets it to 0).
 
 Driving is dead-man style: the page re-sends the held direction every 200 ms and the robot only
 starts another step while those arrive. Releasing the stick, switching tabs, closing the page or
@@ -35,6 +39,7 @@ curl -X POST -d '{"action":"forward","speed":80}' http://picrawler:8080/api/driv
 curl -X POST -d '{}' http://picrawler:8080/api/drive                                # release
 curl -X POST -d '{"action":"wave"}' http://picrawler:8080/api/action
 curl -X POST http://picrawler:8080/api/stop
+curl -X POST http://picrawler:8080/api/pushups/reset   # works with --no-control too
 ```
 
 ## Camera

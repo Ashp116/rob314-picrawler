@@ -18,6 +18,7 @@ use crate::control;
 use crate::picrawler::FrameInfo;
 
 const DASHBOARD: &str = include_str!("../web/index.html");
+const PUSHUP_Z: f64 = -75.9;
 
 #[derive(Serialize)]
 pub struct Telemetry {
@@ -34,10 +35,14 @@ pub struct Telemetry {
     pub offsets: [f64; 12],
     pub legs: [[f64; 3]; 4],
     pub battery_v: Option<f64>,
+    /// Push-up reps seen since start (or the last reset).
+    pub pushups: u64,
     #[serde(skip)]
     started: Instant,
     #[serde(skip)]
     frame_times: VecDeque<Instant>,
+    #[serde(skip)]
+    pushup_down: bool,
 }
 
 pub type Shared = Arc<Mutex<Telemetry>>;
@@ -58,8 +63,10 @@ impl Telemetry {
             offsets,
             legs: [[60.0, 0.0, -30.0]; 4],
             battery_v: None,
+            pushups: 0,
             started: Instant::now(),
             frame_times: VecDeque::new(),
+            pushup_down: false,
         }))
     }
 
@@ -72,6 +79,12 @@ impl Telemetry {
         if f.limited {
             self.limited_frames += 1;
         }
+        // The "push up" gait's down frame puts both front feet at Z_PUSH (-76 mm).
+        let down = f.coords[0][2] <= PUSHUP_Z && f.coords[1][2] <= PUSHUP_Z;
+        if down && !self.pushup_down {
+            self.pushups += 1;
+        }
+        self.pushup_down = down;
         let now = Instant::now();
         self.frame_times.push_back(now);
         while self.frame_times.front().is_some_and(|t| now - *t > Duration::from_secs(1)) {
@@ -188,9 +201,9 @@ fn control_call(
     }
 }
 
-/// Serve the dashboard at `/`, telemetry JSON at `/api/telemetry`, and, when `control` is
-/// given, the remote-control endpoints (`POST /api/drive`, `/api/action`, `/api/stop`),
-/// on a background thread.
+/// Serve the dashboard at `/`, telemetry JSON at `/api/telemetry`, `POST /api/pushups/reset`,
+/// and, when `control` is given, the remote-control endpoints (`POST /api/drive`, `/api/action`,
+/// `/api/stop`), on a background thread.
 pub fn serve(shared: Shared, control: Option<control::Shared>, port: u16) -> Result<()> {
     let server = Server::http(("0.0.0.0", port)).map_err(|e| anyhow!("binding port {port}: {e}"))?;
     println!("dashboard: http://{}:{port}/", hostname());
@@ -213,6 +226,12 @@ pub fn serve(shared: Shared, control: Option<control::Shared>, port: u16) -> Res
                     v["control"] = control.as_ref().map_or(json!({ "enabled": false }), |c| c.to_json());
                     json_response((200, v))
                 }
+                ("/api/pushups/reset", true, _) => {
+                    if let Ok(mut t) = shared.lock() {
+                        t.pushups = 0;
+                    }
+                    json_response((200, json!({ "ok": true })))
+                }
                 ("/api/drive", true, Some(c)) => json_response(control_call(&mut request, |r| c.drive(r))),
                 ("/api/action", true, Some(c)) => json_response(control_call(&mut request, |r| c.action(r))),
                 ("/api/stop", true, Some(c)) => {
@@ -234,4 +253,20 @@ fn hostname() -> String {
     fs::read_to_string("/etc/hostname")
         .map(|s| format!("{}.local", s.trim()))
         .unwrap_or_else(|_| "localhost".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gaits::MoveList;
+
+    #[test]
+    fn counts_push_up_reps() {
+        let t = Telemetry::new("dry-run", [0.0; 12]);
+        let mut t = t.lock().unwrap();
+        for coords in MoveList::new().push_up() {
+            t.record_frame(&FrameInfo { targets: &[0.0; 12], coords: &coords, limited: false, support: 0 });
+        }
+        assert_eq!(t.pushups, 3);
+    }
 }
