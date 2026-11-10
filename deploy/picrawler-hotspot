@@ -1,0 +1,95 @@
+#!/bin/sh
+# Keep the PiCrawler hotspot (uap0) up, alongside wlan0's home Wi-Fi when there is one.
+#
+# The hotspot always stays on; only `deploy/hotspot.sh stop` or `uninstall` turn it off.
+# uap0 and wlan0 share one radio, which can only use one channel, so the hotspot moves to
+# the home network's channel (a few-second restart) to let the Pi stay on, or rejoin,
+# home Wi-Fi. Installed to /usr/local/sbin/picrawler-hotspot by deploy/hotspot.sh.
+#
+#   picrawler-hotspot sync                   make sure the hotspot is up, on the right channel
+#   picrawler-hotspot dispatch IFACE ACTION  called by the NetworkManager dispatcher
+
+CON=picrawler-hotspot
+
+log() {
+    logger -t picrawler-hotspot "$*"
+    echo "$*"
+}
+
+# 5 GHz channels 52-144 need radar detection, which the Pi can't do as an access point.
+is_dfs() {
+    [ "$1" -ge 52 ] && [ "$1" -le 144 ]
+}
+
+wlan0_connected() {
+    [ "$(nmcli -g GENERAL.STATE device show wlan0 2>/dev/null | cut -d' ' -f1)" = 100 ]
+}
+
+hotspot_active() {
+    nmcli -t -f NAME connection show --active | grep -qx "$CON"
+}
+
+# Channel of a saved home network that's in range, for when wlan0 isn't connected.
+saved_network_channel() {
+    saved=$(nmcli -t -f NAME,TYPE connection show | awk -F: -v con="$CON" \
+        '$2 == "802-11-wireless" && $1 != con { print $1 }' |
+        while read -r name; do nmcli -g 802-11-wireless.ssid connection show "$name"; done)
+    [ -n "$saved" ] || return 1
+    nmcli -t -f SSID,CHAN device wifi list ifname wlan0 --rescan auto 2>/dev/null |
+        while IFS=: read -r ssid chan; do
+            if printf '%s\n' "$saved" | grep -qxF "$ssid" && ! is_dfs "$chan"; then
+                echo "$chan"
+                break
+            fi
+        done
+}
+
+sync() {
+    if ! ip link show uap0 >/dev/null 2>&1; then
+        log "uap0 is missing (is picrawler-uap0.service running?)"
+        return 1
+    fi
+    current=$(nmcli -g 802-11-wireless.channel connection show "$CON")
+    target=$current
+    if wlan0_connected; then
+        ch=$(iw dev wlan0 info | awk '$1 == "channel" { print $2; exit }')
+        if [ -n "$ch" ] && is_dfs "$ch"; then
+            [ "$ch" = "$current" ] || log "home Wi-Fi is on DFS channel $ch, which the hotspot can't use; keeping the hotspot on $current"
+        elif [ -n "$ch" ]; then
+            target=$ch
+        fi
+    else
+        # Not on home Wi-Fi: if a saved network is in range on another channel, move there so
+        # wlan0 can rejoin it (the radio can't listen on two channels).
+        ch=$(saved_network_channel)
+        [ -n "$ch" ] && target=$ch
+    fi
+
+    if [ "$target" != "$current" ]; then
+        band=a
+        [ "$target" -le 14 ] && band=bg
+        log "moving the hotspot from channel $current to $target to match home Wi-Fi"
+        nmcli connection modify "$CON" 802-11-wireless.band "$band" 802-11-wireless.channel "$target"
+        nmcli connection up "$CON" >/dev/null
+    elif ! hotspot_active; then
+        log "hotspot was down; starting it on channel $current"
+        nmcli connection up "$CON" >/dev/null
+    fi
+}
+
+case "$1" in
+    sync)
+        sync
+        ;;
+    dispatch)
+        # Re-check whenever home Wi-Fi connects or drops; the hotspot itself stays up.
+        [ "$2" = wlan0 ] || exit 0
+        case "$3" in
+            up | down) sync ;;
+        esac
+        ;;
+    *)
+        echo "usage: $0 sync" >&2
+        exit 2
+        ;;
+esac

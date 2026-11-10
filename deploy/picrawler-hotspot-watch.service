@@ -1,0 +1,8 @@
+[Unit]
+Description=Keep the PiCrawler hotspot up and on home Wi-Fi's channel
+Requisite=picrawler-uap0.service
+After=picrawler-uap0.service NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/picrawler-hotspot sync

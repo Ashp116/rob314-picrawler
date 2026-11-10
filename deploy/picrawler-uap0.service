@@ -1,0 +1,16 @@
+[Unit]
+Description=PiCrawler hotspot interface (uap0, sharing wlan0's radio)
+BindsTo=sys-subsystem-net-devices-wlan0.device
+After=sys-subsystem-net-devices-wlan0.device
+Wants=picrawler-hotspot-watch.timer
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/sbin/iw dev uap0 del
+# @MAC@ is wlan0's address with the locally-administered bit set, filled in by hotspot.sh.
+ExecStart=/usr/sbin/iw dev wlan0 interface add uap0 type __ap addr @MAC@
+ExecStop=-/usr/sbin/iw dev uap0 del
+
+[Install]
+WantedBy=multi-user.target

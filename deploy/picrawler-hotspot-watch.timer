@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the PiCrawler hotspot every minute
+PartOf=picrawler-uap0.service
+
+[Timer]
+OnActiveSec=15
+OnUnitActiveSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target
