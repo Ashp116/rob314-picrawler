@@ -262,11 +262,13 @@ mod tests {
 
     #[test]
     fn counts_push_up_reps() {
-        let t = Telemetry::new("dry-run", [0.0; 12]);
-        let mut t = t.lock().unwrap();
-        for coords in MoveList::new().push_up() {
-            t.record_frame(&FrameInfo { targets: &[0.0; 12], coords: &coords, limited: false, support: 0 });
+        for reps in 1..=3 {
+            let t = Telemetry::new("dry-run", [0.0; 12]);
+            let mut t = t.lock().unwrap();
+            for coords in MoveList::new().push_up_reps(reps) {
+                t.record_frame(&FrameInfo { targets: &[0.0; 12], coords: &coords, limited: false, support: 0 });
+            }
+            assert_eq!(t.pushups, reps as u64);
         }
-        assert_eq!(t.pushups, 3);
     }
 }

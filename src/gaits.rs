@@ -347,14 +347,25 @@ impl MoveList {
         ]
     }
 
+    /// Push-ups with a random rep count of 1 to 3.
     pub fn push_up(&mut self) -> Vec<Frame> {
+        use std::hash::{BuildHasher, Hasher};
+        // std's RandomState is randomly seeded, so a fresh hasher's output is a cheap random u64.
+        let reps = std::collections::hash_map::RandomState::new().build_hasher().finish() % 3 + 1;
+        self.push_up_reps(reps as usize)
+    }
+
+    pub fn push_up_reps(&mut self, reps: usize) -> Vec<Frame> {
         let mut frames = Vec::new();
         if !self.is_sit() {
             frames.extend(self.sit());
         }
         let up = [[X_TURN, Y_START, Z_TURN], [X_TURN, Y_START, Z_TURN], [X_START, Y_TURN, Z_TURN], [X_START, Y_TURN, Z_TURN]];
         let down = [[X_TURN, Y_START, Z_PUSH], [X_TURN, Y_START, Z_PUSH], [X_START, Y_TURN, Z_TURN], [X_START, Y_TURN, Z_TURN]];
-        frames.extend([up, down, up, down, up, down, up]);
+        frames.push(up);
+        for _ in 0..reps {
+            frames.extend([down, up]);
+        }
         let z = self.z_current;
         frames.push(if self.stand_position == 0 {
             [[X_DEFAULT, Y_DEFAULT, z], [X_TURN, Y_START, z], [X_TURN, Y_START, z], [X_DEFAULT, Y_DEFAULT, z]]
